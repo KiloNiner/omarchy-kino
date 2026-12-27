@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.kiloniner.kino",
+  "name": "Kino",
+  "version": "1.0.0",
+  "author": "KiloNiner",
+  "license": "MIT",
+  "description": "Makes the screen look like a Stargate Universe Kino feed",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "Kino", "description": "Makes the screen look like a Stargate Universe Kino feed", "category": "Tools", "allowMultiple": false, "defaultSection": "right" }
+}

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Usage: kino-screen [toggle|on|off|set|sync] [strength 0.1..1]
+# Live Kino look on the whole screen (Hyprland). "set" saves the strength without
+# turning the effect on; "sync" rewrites the state file from what Hyprland reports.
+set -euo pipefail
+default=0.5
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+run="${XDG_RUNTIME_DIR:?}/kino-screen"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/kino-screen/state" # "on|off strength", watched by the bar widget
+mkdir -p "$run" "${state%/*}"
+exec 9>"$run/lock"; flock -w 5 9
+
+strength=$default
+if [ -r "$state" ]; then read -r _ s < "$state" || true; [[ ${s:-} =~ ^[01]\.[0-9]{2}$ ]] && strength=$s; fi
+current=$(hyprctl getoption decoration:screen_shader)
+if [[ $current == *"$run/"* ]]; then now=on; else now=off; fi
+
+save() { local line="$1 $strength"; [ -r "$state" ] && [ "$(cat "$state")" = "$line" ] || echo "$line" > "$state"; }
+shader() { local r; r=$(hyprctl eval "hl.config({ decoration = { screen_shader = \"$1\" } })"); [ "$r" = ok ] || { echo "$r" >&2; exit 1; }; }
+on() {
+  # A new file name per strength makes Hyprland swap shaders without a blank frame between.
+  local f="$run/$strength.frag" old
+  sed "s/STRENGTH = 1.0;/STRENGTH = $strength;/" "$here/kino-screen.frag" > "$f"
+  shader "$f"
+  for old in "$run"/*.frag; do [ "$old" = "$f" ] || rm -f "$old"; done
+  save on
+}
+off() { [ "$now" = off ] || shader ""; save off; }
+
+if [ -n "${2:-}" ]; then
+  strength=$(LC_ALL=C awk -v v="$2" 'BEGIN{ if (v !~ /^([0-9]+\.?[0-9]*|\.[0-9]+)$/ || v+0 < 0.1 || v+0 > 1) exit 1; printf "%.2f", v }') ||
+    { echo "Strength must be between 0.1 and 1" >&2; exit 1; }
+else
+  strength=$(LC_ALL=C awk -v v="$strength" 'BEGIN{printf "%.2f", v}')
+fi
+case "${1:-toggle}" in
+  on) on ;;
+  off) off ;;
+  toggle) if [ "$now" = on ]; then off; else on; fi ;;
+  set) if [ "$now" = on ]; then on; else save off; fi ;;
+  sync) save "$now" ;;
+  *) sed -n 2p "$0" >&2; exit 1 ;;
+esac
