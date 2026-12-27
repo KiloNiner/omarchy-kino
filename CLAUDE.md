@@ -36,6 +36,6 @@ omarchy plugin validate .
 omarchy agent look plugin .
 ```
 
-qmllint warns about types from `qs.*` that it cannot resolve; built-in plugins get the same kinds of warning. Look for errors and new kinds.
+qmllint warns about types from `qs.*` that it cannot resolve; built-in plugins get many of the same warnings. Look for errors and anything new after your change.
 
 The preview tool shows the real state, so run `./kino-screen on` first to see the "on" icon. It doesn't show the pop-up.
