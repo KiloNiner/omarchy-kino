@@ -7,20 +7,43 @@ default=0.5
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 run="${XDG_RUNTIME_DIR:?}/kino-screen"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/kino-screen/state" # "on|off strength", watched by the bar widget
-mkdir -p "$run" "${state%/*}"
-exec 9>"$run/lock"; flock -w 5 9
+fail() { echo "kino-screen: $*" >&2; exit 1; }
+# Both directories must be real, ours and private, so nobody else can plant files in them.
+private_dir() {
+  [ ! -L "$1" ] || fail "$1 is a symbolic link; refusing to use it"
+  mkdir -p -- "$1"
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] || fail "$1 is not a directory you own"
+  chmod 700 -- "$1"
+}
+# Write stdin to a new file, then rename it into place. A rename replaces a
+# symbolic link at the destination instead of writing through it.
+tmp=""
+trap '[ -z "$tmp" ] || rm -f -- "$tmp"' EXIT
+replace() {
+  tmp=$(mktemp -- "${1%/*}/.tmp.XXXXXXXX")
+  cat > "$tmp"
+  mv -fT -- "$tmp" "$1"
+  tmp=""
+}
+private_dir "$run"
+private_dir "${state%/*}"
+exec 9<"$run"; flock -w 5 9 || fail "another kino-screen is still running" # locks the directory itself, so there is no lock file to plant
 
 strength=$default
-if [ -r "$state" ]; then read -r _ s < "$state" || true; [[ ${s:-} =~ ^[01]\.[0-9]{2}$ ]] && strength=$s; fi
+if [ -f "$state" ] && [ ! -L "$state" ]; then read -r _ s < "$state" || true; [[ ${s:-} =~ ^[01]\.[0-9]{2}$ ]] && strength=$s; fi
 current=$(hyprctl getoption decoration:screen_shader)
 if [[ $current == *"$run/"* ]]; then now=on; else now=off; fi
 
-save() { local line="$1 $strength"; [ -r "$state" ] && [ "$(cat "$state")" = "$line" ] || echo "$line" > "$state"; }
+save() {
+  local line="$1 $strength"
+  if [ -f "$state" ] && [ ! -L "$state" ] && [ "$(cat -- "$state")" = "$line" ]; then return; fi
+  replace "$state" <<<"$line"
+}
 shader() { local r; r=$(hyprctl eval "hl.config({ decoration = { screen_shader = \"$1\" } })"); [ "$r" = ok ] || { echo "$r" >&2; exit 1; }; }
 on() {
   # A new file name per strength makes Hyprland swap shaders without a blank frame between.
   local f="$run/$strength.frag" old
-  sed "s/STRENGTH = 1.0;/STRENGTH = $strength;/" "$here/kino-screen.frag" > "$f"
+  sed "s/STRENGTH = 1.0;/STRENGTH = $strength;/" "$here/kino-screen.frag" | replace "$f"
   shader "$f"
   for old in "$run"/*.frag; do [ "$old" = "$f" ] || rm -f "$old"; done
   save on

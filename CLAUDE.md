@@ -23,6 +23,7 @@ Generated shaders go in `$XDG_RUNTIME_DIR/kino-screen/`, with the strength in th
 - Shader noise must be computed. Hyprland screen shaders can't load textures.
 - The edge numbers are measured from real footage: brightness falls to about 20% at the left and right edges and 70% at top and bottom.
 - The plugin ID `io.github.kiloniner.kino` is permanent in the marketplace. Never change it.
+- Write files only through `replace` in `kino-screen`, inside directories checked by `private_dir`. A plain `>` follows a planted symbolic link and overwrites whatever it points to.
 - Never edit the user's Hyprland config from the plugin.
 - Bump `version` in `manifest.json` for each release. The marketplace then needs a verification request for the new commit.
 
